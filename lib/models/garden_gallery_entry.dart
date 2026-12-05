@@ -5,6 +5,7 @@ class GardenGalleryEntry {
     required this.date,
     required this.note,
     this.imageAsset,
+    this.imageUrl,
   });
 
   final String id;
@@ -12,6 +13,7 @@ class GardenGalleryEntry {
   final DateTime date;
   final String note;
   final String? imageAsset;
+  final String? imageUrl;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -19,6 +21,7 @@ class GardenGalleryEntry {
     'date': date.toIso8601String(),
     'note': note,
     'imageAsset': imageAsset,
+    'imageUrl': imageUrl,
   };
 
   factory GardenGalleryEntry.fromJson(Map<String, dynamic> json) =>
@@ -28,5 +31,6 @@ class GardenGalleryEntry {
         date: DateTime.parse(json['date'] as String),
         note: json['note'] as String,
         imageAsset: json['imageAsset'] as String?,
+        imageUrl: json['imageUrl'] as String?,
       );
 }

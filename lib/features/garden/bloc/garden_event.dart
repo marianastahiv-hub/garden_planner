@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../models/garden_plant.dart';
 import '../../../models/garden_gallery_entry.dart';
 import '../../../models/garden_task.dart';
@@ -10,6 +12,24 @@ sealed class GardenEvent {
 final class GardenLoadRequested extends GardenEvent {
   const GardenLoadRequested(this.userId);
   final String userId;
+}
+
+final class GardenImageUploadRequested extends GardenEvent {
+  const GardenImageUploadRequested({
+    required this.requestId,
+    required this.userId,
+    required this.folder,
+    required this.fileName,
+    required this.contentType,
+    required this.bytes,
+  });
+
+  final String requestId;
+  final String userId;
+  final String folder;
+  final String fileName;
+  final String contentType;
+  final Uint8List bytes;
 }
 
 final class GardenZoneAdded extends GardenEvent {

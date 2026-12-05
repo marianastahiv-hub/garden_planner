@@ -8,6 +8,7 @@ class GardenPlant {
     required this.plantingDate,
     required this.wateringSchedule,
     this.imageAsset,
+    this.imageUrl,
   });
 
   final String id;
@@ -17,6 +18,7 @@ class GardenPlant {
   String plantingDate;
   String wateringSchedule;
   String? imageAsset;
+  String? imageUrl;
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -26,6 +28,7 @@ class GardenPlant {
     'plantingDate': plantingDate,
     'wateringSchedule': wateringSchedule,
     'imageAsset': imageAsset,
+    'imageUrl': imageUrl,
   };
 
   factory GardenPlant.fromJson(Map<String, dynamic> json) => GardenPlant(
@@ -36,5 +39,6 @@ class GardenPlant {
     plantingDate: json['plantingDate'] as String,
     wateringSchedule: json['wateringSchedule'] as String,
     imageAsset: json['imageAsset'] as String?,
+    imageUrl: json['imageUrl'] as String?,
   );
 }

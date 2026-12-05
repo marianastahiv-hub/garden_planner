@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../core/widgets/garden_add_fab.dart';
 import '../core/widgets/project_asset_picker.dart';
+import '../core/media/media_image_picker.dart';
 import '../features/garden/bloc/garden_bloc.dart';
 import '../features/garden/bloc/garden_event.dart';
 import '../features/garden/bloc/garden_state.dart';
@@ -65,11 +66,54 @@ class _PlantsScreenState extends State<PlantsScreen> {
   }
 
   Future<void> _changePlantPhoto(GardenPlant plant) async {
-    final image = await ProjectAssetPicker.show(
-      context,
-      selectedAsset: plant.imageAsset,
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Wrap(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.upload_file_outlined),
+              title: const Text('Upload from device'),
+              onTap: () => Navigator.pop(sheetContext, 'device'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose sample photo'),
+              onTap: () => Navigator.pop(sheetContext, 'sample'),
+            ),
+          ],
+        ),
+      ),
     );
-    if (image == null || !mounted) return;
+    if (action == null || !mounted) return;
+    String? imageAsset;
+    String? imageUrl;
+    try {
+      if (action == 'device') {
+        final userId = context.read<GardenBloc>().state.userId;
+        if (userId == null) throw StateError('Please sign in again.');
+        final upload = await MediaImagePicker.pickAndUpload(
+          context,
+          userId: userId,
+          folder: 'plants/${plant.id}',
+        );
+        if (upload == null || !mounted) return;
+        imageUrl = upload.url;
+      } else {
+        imageAsset = await ProjectAssetPicker.show(
+          context,
+          selectedAsset: plant.imageAsset,
+        );
+        if (imageAsset == null || !mounted) return;
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not upload photo: $error')),
+        );
+      }
+      return;
+    }
     context.read<GardenBloc>().add(
       GardenPlantUpdated(
         GardenPlant(
@@ -79,7 +123,8 @@ class _PlantsScreenState extends State<PlantsScreen> {
           description: plant.description,
           plantingDate: plant.plantingDate,
           wateringSchedule: plant.wateringSchedule,
-          imageAsset: image,
+          imageAsset: imageAsset,
+          imageUrl: imageUrl,
         ),
       ),
     );
@@ -287,23 +332,32 @@ class _PlantCard extends StatelessWidget {
 }
 
 Widget _plantImage(GardenPlant plant) {
+  if (plant.imageUrl != null) {
+    return Image.network(
+      plant.imageUrl!,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const _PlantImagePlaceholder(),
+    );
+  }
   final path = plant.imageAsset;
   if (path == null) {
-    return const ColoredBox(
-      color: Color(0xFFE4EEE0),
-      child: Center(
-        child: Icon(Icons.local_florist_outlined, size: 42, color: _green),
-      ),
-    );
+    return const _PlantImagePlaceholder();
   }
   return Image.asset(
     path,
     fit: BoxFit.cover,
-    errorBuilder: (_, _, _) => const ColoredBox(
-      color: Color(0xFFE4EEE0),
-      child: Center(
-        child: Icon(Icons.local_florist_outlined, size: 42, color: _green),
-      ),
+    errorBuilder: (_, _, _) => const _PlantImagePlaceholder(),
+  );
+}
+
+class _PlantImagePlaceholder extends StatelessWidget {
+  const _PlantImagePlaceholder();
+
+  @override
+  Widget build(BuildContext context) => const ColoredBox(
+    color: Color(0xFFE4EEE0),
+    child: Center(
+      child: Icon(Icons.local_florist_outlined, size: 42, color: _green),
     ),
   );
 }
@@ -348,6 +402,8 @@ class _PlantFormSheetState extends State<_PlantFormSheet> {
   late final TextEditingController _wateringController;
   late String _zone;
   String? _imageAsset;
+  String? _imageUrl;
+  bool _isUploadingImage = false;
 
   @override
   void initState() {
@@ -367,6 +423,7 @@ class _PlantFormSheetState extends State<_PlantFormSheet> {
     _zone =
         plant?.zone ?? (widget.zones.isEmpty ? 'Garden' : widget.zones.first);
     _imageAsset = plant?.imageAsset;
+    _imageUrl = plant?.imageUrl;
   }
 
   @override
@@ -392,6 +449,7 @@ class _PlantFormSheetState extends State<_PlantFormSheet> {
         plantingDate: _plantingDateController.text.trim(),
         wateringSchedule: _wateringController.text.trim(),
         imageAsset: _imageAsset,
+        imageUrl: _imageUrl,
       ),
     );
   }
@@ -401,7 +459,39 @@ class _PlantFormSheetState extends State<_PlantFormSheet> {
       context,
       selectedAsset: _imageAsset,
     );
-    if (asset != null && mounted) setState(() => _imageAsset = asset);
+    if (asset != null && mounted) {
+      setState(() {
+        _imageAsset = asset;
+        _imageUrl = null;
+      });
+    }
+  }
+
+  Future<void> _uploadImage() async {
+    final userId = context.read<GardenBloc>().state.userId;
+    if (userId == null) return;
+    setState(() => _isUploadingImage = true);
+    try {
+      final upload = await MediaImagePicker.pickAndUpload(
+        context,
+        userId: userId,
+        folder: 'plants/${widget.initialPlant?.id ?? 'new'}',
+      );
+      if (upload != null && mounted) {
+        setState(() {
+          _imageUrl = upload.url;
+          _imageAsset = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not upload photo: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingImage = false);
+    }
   }
 
   @override
@@ -488,15 +578,56 @@ class _PlantFormSheetState extends State<_PlantFormSheet> {
             const SizedBox(height: 14),
             const Text('Photo'),
             const SizedBox(height: 6),
-            OutlinedButton.icon(
-              onPressed: _chooseImage,
-              icon: const Icon(Icons.photo_library_outlined),
-              label: Text(
-                _imageAsset == null
-                    ? 'Choose a project photo'
-                    : _imageAsset!.split('/').last,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _chooseImage,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      _imageAsset == null
+                          ? 'Sample photo'
+                          : _imageAsset!.split('/').last,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _isUploadingImage ? null : _uploadImage,
+                    icon: _isUploadingImage
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.upload_outlined),
+                    label: Text(
+                      _isUploadingImage
+                          ? 'Uploading'
+                          : _imageUrl == null
+                          ? 'Upload photo'
+                          : 'Photo uploaded',
+                    ),
+                  ),
+                ),
+              ],
             ),
+            if (_imageUrl != null) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  height: 110,
+                  width: double.infinity,
+                  child: Image.network(
+                    _imageUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const _PlantImagePlaceholder(),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             Row(
               children: [

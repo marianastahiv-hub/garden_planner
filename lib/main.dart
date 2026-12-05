@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart'
+    hide AuthState, AuthUser;
 
 import 'screens/zones_screen.dart';
 import 'screens/plants_screen.dart';
@@ -18,10 +20,13 @@ import 'firebase_options.dart';
 import 'data/auth_repository.dart';
 import 'data/firebase_auth_repository.dart';
 import 'data/firebase_telemetry_repository.dart';
+import 'data/firebase_garden_repository.dart';
 import 'data/garden_repository.dart';
+import 'data/in_memory_garden_repository.dart';
 import 'data/in_memory_auth_repository.dart';
-import 'data/shared_preferences_garden_repository.dart';
+import 'data/media_storage_repository.dart';
 import 'data/telemetry_repository.dart';
+import 'config/supabase_config.dart';
 import 'features/auth/bloc/auth_bloc.dart';
 import 'features/auth/bloc/auth_event.dart';
 import 'features/auth/bloc/auth_state.dart';
@@ -40,6 +45,18 @@ Future<void> main() async {
       options: DefaultFirebaseOptions.currentPlatform,
     );
   }
+  if (SupabaseConfig.isConfigured) {
+    await Supabase.initialize(
+      url: SupabaseConfig.url,
+      publishableKey: SupabaseConfig.publishableKey,
+    );
+  }
+  final gardenRepository = useFirebaseServices
+      ? FirebaseGardenRepository()
+      : InMemoryGardenRepository();
+  final mediaRepository = SupabaseConfig.isConfigured
+      ? SupabaseMediaStorageRepository(client: Supabase.instance.client)
+      : const UnconfiguredMediaStorageRepository();
   final telemetry = useFirebaseServices
       ? FirebaseTelemetryRepository()
       : const NoopTelemetryRepository();
@@ -64,28 +81,37 @@ Future<void> main() async {
         create: (_) => useFirebaseServices
             ? FirebaseAuthRepository()
             : InMemoryAuthRepository(),
-        child: RepositoryProvider<GardenRepository>(
-          create: (_) => SharedPreferencesGardenRepository(),
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider(
-                create: (context) => AuthBloc(
-                  context.read<AuthRepository>(),
-                  context.read<TelemetryRepository>(),
+        child: RepositoryProvider<GardenRepository>.value(
+          value: gardenRepository,
+          child: RepositoryProvider<MediaStorageRepository>.value(
+            value: mediaRepository,
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider(
+                  create: (context) => AuthBloc(
+                    context.read<AuthRepository>(),
+                    context.read<TelemetryRepository>(),
+                  ),
                 ),
-              ),
-              BlocProvider(
-                create: (context) {
-                  final bloc = GardenBloc(context.read<GardenRepository>());
-                  final userId = context.read<AuthRepository>().currentUser?.id;
-                  if (userId != null) {
-                    bloc.add(GardenLoadRequested(userId));
-                  }
-                  return bloc;
-                },
-              ),
-            ],
-            child: const GardenPlannerApp(),
+                BlocProvider(
+                  create: (context) {
+                    final bloc = GardenBloc(
+                      context.read<GardenRepository>(),
+                      context.read<MediaStorageRepository>(),
+                    );
+                    final userId = context
+                        .read<AuthRepository>()
+                        .currentUser
+                        ?.id;
+                    if (userId != null) {
+                      bloc.add(GardenLoadRequested(userId));
+                    }
+                    return bloc;
+                  },
+                ),
+              ],
+              child: const GardenPlannerApp(),
+            ),
           ),
         ),
       ),

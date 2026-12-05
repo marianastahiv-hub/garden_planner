@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../core/widgets/garden_add_fab.dart';
 import '../core/widgets/project_asset_picker.dart';
+import '../core/media/media_image_picker.dart';
 import '../features/garden/bloc/garden_bloc.dart';
 import '../features/garden/bloc/garden_event.dart';
 import '../features/garden/bloc/garden_state.dart';
@@ -272,7 +273,7 @@ class _EntryCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _galleryImage(entry.imageAsset),
+              _galleryImage(entry.imageUrl, entry.imageAsset),
               if (isLatest)
                 Positioned(
                   left: 12,
@@ -347,6 +348,8 @@ class _GalleryEntryFormState extends State<_GalleryEntryForm> {
   late DateTime _date;
   late String? _plantName;
   String? _imageAsset;
+  String? _imageUrl;
+  bool _isUploadingImage = false;
 
   List<String> get _plantOptions => <String>{
     ...widget.plants.map((plant) => plant.name),
@@ -367,6 +370,7 @@ class _GalleryEntryFormState extends State<_GalleryEntryForm> {
     _noteController = TextEditingController(text: entry?.note ?? '');
     _date = entry?.date ?? DateTime.now();
     _imageAsset = entry?.imageAsset;
+    _imageUrl = entry?.imageUrl;
   }
 
   @override
@@ -391,7 +395,40 @@ class _GalleryEntryFormState extends State<_GalleryEntryForm> {
       context,
       selectedAsset: _imageAsset,
     );
-    if (image != null && mounted) setState(() => _imageAsset = image);
+    if (image != null && mounted) {
+      setState(() {
+        _imageAsset = image;
+        _imageUrl = null;
+      });
+    }
+  }
+
+  Future<void> _uploadImage() async {
+    final userId = context.read<GardenBloc>().state.userId;
+    if (userId == null) return;
+    setState(() => _isUploadingImage = true);
+    try {
+      final upload = await MediaImagePicker.pickAndUpload(
+        context,
+        userId: userId,
+        folder:
+            'gallery/${widget.initialEntry?.id ?? DateTime.now().microsecondsSinceEpoch}',
+      );
+      if (upload != null && mounted) {
+        setState(() {
+          _imageUrl = upload.url;
+          _imageAsset = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not upload photo: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingImage = false);
+    }
   }
 
   void _save() {
@@ -408,6 +445,7 @@ class _GalleryEntryFormState extends State<_GalleryEntryForm> {
         date: DateTime(_date.year, _date.month, _date.day),
         note: _noteController.text.trim(),
         imageAsset: _imageAsset,
+        imageUrl: _imageUrl,
       ),
     );
   }
@@ -479,27 +517,49 @@ class _GalleryEntryFormState extends State<_GalleryEntryForm> {
             const SizedBox(height: 14),
             const Text('Photo'),
             const SizedBox(height: 6),
-            OutlinedButton.icon(
-              onPressed: _chooseImage,
-              icon: const Icon(Icons.photo_library_outlined),
-              label: Text(
-                _imageAsset == null
-                    ? 'Choose a photo'
-                    : _imageAsset!.split('/').last,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _chooseImage,
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: Text(
+                      _imageAsset == null
+                          ? 'Sample photo'
+                          : _imageAsset!.split('/').last,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _isUploadingImage ? null : _uploadImage,
+                    icon: _isUploadingImage
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.upload_outlined),
+                    label: Text(
+                      _isUploadingImage
+                          ? 'Uploading'
+                          : _imageUrl == null
+                          ? 'Upload photo'
+                          : 'Photo uploaded',
+                    ),
+                  ),
+                ),
+              ],
             ),
-            if (_imageAsset != null) ...[
+            if (_imageAsset != null || _imageUrl != null) ...[
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: SizedBox(
                   height: 120,
                   width: double.infinity,
-                  child: Image.asset(
-                    _imageAsset!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const _ImagePlaceholder(),
-                  ),
+                  child: _galleryImage(_imageUrl, _imageAsset),
                 ),
               ),
             ],
@@ -558,13 +618,21 @@ InputDecoration _inputDecoration(String? hint) => InputDecoration(
   ),
 );
 
-Widget _galleryImage(String? asset) => asset == null
-    ? const _ImagePlaceholder()
-    : Image.asset(
-        asset,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const _ImagePlaceholder(),
-      );
+Widget _galleryImage(String? imageUrl, String? asset) {
+  if (imageUrl != null) {
+    return Image.network(
+      imageUrl,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const _ImagePlaceholder(),
+    );
+  }
+  if (asset == null) return const _ImagePlaceholder();
+  return Image.asset(
+    asset,
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => const _ImagePlaceholder(),
+  );
+}
 
 class _ImagePlaceholder extends StatelessWidget {
   const _ImagePlaceholder();
