@@ -107,9 +107,7 @@ class FirebaseGardenRepository implements GardenRepository {
     }
     _lastKnownData[userId] = data;
     try {
-      // Firestore keeps this write in its local queue while offline and sends
-      // it when connectivity returns. Keep the optimistic snapshot so later
-      // edits can be diffed without waiting for the server acknowledgement.
+      
       await batch.commit();
     } catch (_) {
       if (identical(_lastKnownData[userId], data)) {
