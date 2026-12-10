@@ -8,7 +8,9 @@ const _ink = Color(0xFF1E3326);
 
 // Модальна форма створення зони та вибору рослин чеклістом.
 class AddZoneSheet extends StatefulWidget {
-  const AddZoneSheet({super.key});
+  const AddZoneSheet({super.key, required this.availablePlants});
+
+  final List<String> availablePlants;
 
   @override
   State<AddZoneSheet> createState() => _AddZoneSheetState();
@@ -20,17 +22,6 @@ class _AddZoneSheetState extends State<AddZoneSheet> {
   final _areaController = TextEditingController();
   String _soilType = 'Sandy Loam';
   final Set<String> _plants = {};
-
-  static const _availablePlants = [
-    'Sweet Basil',
-    'Mint',
-    'Rosemary',
-    'Dill',
-    'Chives',
-    'Parsley',
-    'Oregano',
-    'Thyme',
-  ];
 
   @override
   void dispose() {
@@ -160,7 +151,12 @@ class _AddZoneSheetState extends State<AddZoneSheet> {
               'Pick Plants',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
             ),
-            ..._availablePlants.map(
+            if (widget.availablePlants.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Text('Add plants in My Plants before assigning them.'),
+              ),
+            ...widget.availablePlants.map(
               (plant) => StatefulBuilder(
                 builder: (context, setPickerState) => CheckboxListTile(
                   value: _plants.contains(plant),

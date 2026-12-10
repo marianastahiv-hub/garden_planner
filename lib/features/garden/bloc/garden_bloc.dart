@@ -140,7 +140,7 @@ class GardenBloc extends Bloc<GardenEvent, GardenState> {
       emit(
         state.copyWith(
           errorMessage:
-              'Garden data loaded, but could not be saved on this device.',
+              'Garden data loaded, but could not be synchronized with the cloud.',
         ),
       );
     }
@@ -216,7 +216,7 @@ class GardenBloc extends Bloc<GardenEvent, GardenState> {
       emit(
         state.copyWith(
           errorMessage:
-              'Changes are visible now but could not be saved on this device.',
+              'Changes are visible here, but could not be synchronized with the cloud. Check your connection and Firestore rules.',
         ),
       );
     }

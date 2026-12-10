@@ -392,6 +392,14 @@ class _ZonesScreenState extends State<ZonesScreen> {
   }
 
   Future<void> _addZone() async {
+    final plantOptions = context
+        .read<GardenBloc>()
+        .state
+        .plants
+        .map((plant) => plant.name)
+        .toSet()
+        .toList()
+      ..sort();
     final zone = await showModalBottomSheet<GardenZone>(
       context: context,
       isScrollControlled: true,
@@ -399,7 +407,7 @@ class _ZonesScreenState extends State<ZonesScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => const AddZoneSheet(),
+      builder: (_) => AddZoneSheet(availablePlants: plantOptions),
     );
 
     if (zone != null && mounted) {
@@ -430,6 +438,10 @@ class _ZonesScreenState extends State<ZonesScreen> {
   }
 
   Future<void> _editZone(GardenZone zone) async {
+    final plantOptions = <String>{
+      ...context.read<GardenBloc>().state.plants.map((plant) => plant.name),
+      ...zone.plants,
+    }.toList()..sort();
     final updated = await showModalBottomSheet<GardenZone>(
       context: context,
       isScrollControlled: true,
@@ -437,7 +449,7 @@ class _ZonesScreenState extends State<ZonesScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => EditZoneSheet(zone: zone),
+      builder: (_) => EditZoneSheet(zone: zone, availablePlants: plantOptions),
     );
 
     if (updated != null && mounted) {

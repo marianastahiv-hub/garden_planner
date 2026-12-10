@@ -4,9 +4,14 @@ import '../../models/garden_zone.dart';
 
 // Форма редагує поля зони; список рослин змінюється в окремому чеклісті.
 class EditZoneSheet extends StatefulWidget {
-  const EditZoneSheet({super.key, required this.zone});
+  const EditZoneSheet({
+    super.key,
+    required this.zone,
+    required this.availablePlants,
+  });
 
   final GardenZone zone;
+  final List<String> availablePlants;
 
   @override
   State<EditZoneSheet> createState() => _EditZoneSheetState();
@@ -18,16 +23,10 @@ class _EditZoneSheetState extends State<EditZoneSheet> {
   late String _soilType;
   late final Set<String> _plants;
 
-  static const _availablePlants = [
-    'Sweet Basil',
-    'Mint',
-    'Rosemary',
-    'Dill',
-    'Chives',
-    'Parsley',
-    'Oregano',
-    'Thyme',
-  ];
+  List<String> get _plantOptions => <String>{
+    ...widget.availablePlants,
+    ..._plants,
+  }.toList()..sort();
 
   @override
   void initState() {
@@ -230,7 +229,7 @@ class _EditZoneSheetState extends State<EditZoneSheet> {
                 'Pick Plants',
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
               ),
-              ..._availablePlants.map(
+              ..._plantOptions.map(
                 (plant) => CheckboxListTile(
                   value: _plants.contains(plant),
                   title: Text(plant),

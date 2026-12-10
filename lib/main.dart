@@ -32,6 +32,7 @@ import 'features/auth/bloc/auth_event.dart';
 import 'features/auth/bloc/auth_state.dart';
 import 'features/garden/bloc/garden_bloc.dart';
 import 'features/garden/bloc/garden_event.dart';
+import 'features/garden/bloc/garden_state.dart';
 
 // Change this composition choice to run with in-memory auth/telemetry
 // adapters while leaving screens and Blocs untouched.
@@ -236,13 +237,22 @@ class _MainNavigationWrapperState extends State<MainNavigationWrapper> {
   @override
   Widget build(BuildContext context) {
     // Firebase відновлює збережену сесію й повідомляє про вхід/вихід.
-    return BlocListener<AuthBloc, AuthState>(
+    return BlocListener<GardenBloc, GardenState>(
       listenWhen: (previous, current) =>
-          current.user != null && previous.user?.id != current.user?.id,
+          current.errorMessage != null &&
+          current.errorMessage != previous.errorMessage,
       listener: (context, state) {
-        context.read<GardenBloc>().add(GardenLoadRequested(state.user!.id));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(state.errorMessage!)),
+        );
       },
-      child: BlocBuilder<AuthBloc, AuthState>(
+      child: BlocListener<AuthBloc, AuthState>(
+        listenWhen: (previous, current) =>
+            current.user != null && previous.user?.id != current.user?.id,
+        listener: (context, state) {
+          context.read<GardenBloc>().add(GardenLoadRequested(state.user!.id));
+        },
+        child: BlocBuilder<AuthBloc, AuthState>(
         builder: (context, authState) {
           if (authState.status == AuthStatus.checking) {
             return const Scaffold(
@@ -314,6 +324,7 @@ class _MainNavigationWrapperState extends State<MainNavigationWrapper> {
             ),
           );
         },
+        ),
       ),
     );
   }
