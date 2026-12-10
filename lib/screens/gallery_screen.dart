@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/widgets/garden_add_fab.dart';
 import '../core/widgets/project_asset_picker.dart';
 import '../core/media/media_image_picker.dart';
+import '../core/media/media_error_message.dart';
 import '../features/garden/bloc/garden_bloc.dart';
 import '../features/garden/bloc/garden_event.dart';
 import '../features/garden/bloc/garden_state.dart';
@@ -423,7 +424,7 @@ class _GalleryEntryFormState extends State<_GalleryEntryForm> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not upload photo: $error')),
+          SnackBar(content: Text(mediaErrorMessage(error))),
         );
       }
     } finally {

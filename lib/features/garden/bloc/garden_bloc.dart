@@ -91,7 +91,6 @@ class GardenBloc extends Bloc<GardenEvent, GardenState> {
 
   final GardenRepository _repository;
   final MediaStorageRepository _mediaStorage;
-  Future<void> _writeQueue = Future<void>.value();
 
   Future<void> _load(
     GardenLoadRequested event,
@@ -224,11 +223,10 @@ class GardenBloc extends Bloc<GardenEvent, GardenState> {
   }
 
   Future<void> _persist(GardenData data, String userId) {
-    final write = _writeQueue.then(
-      (_) => _repository.save(userId: userId, data: data),
-    );
-    _writeQueue = write.catchError((Object _) {});
-    return write;
+    // Firestore itself queues writes while offline. Do not serialize awaiting
+    // server acknowledgements here: an offline write may remain pending until
+    // connectivity returns, while newer local edits should still be accepted.
+    return _repository.save(userId: userId, data: data);
   }
 
   GardenData _seedData() {

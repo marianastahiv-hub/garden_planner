@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../core/widgets/garden_add_fab.dart';
 import '../core/widgets/project_asset_picker.dart';
 import '../core/media/media_image_picker.dart';
+import '../core/media/media_error_message.dart';
 import '../features/garden/bloc/garden_bloc.dart';
 import '../features/garden/bloc/garden_event.dart';
 import '../features/garden/bloc/garden_state.dart';
@@ -109,7 +110,7 @@ class _PlantsScreenState extends State<PlantsScreen> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not upload photo: $error')),
+          SnackBar(content: Text(mediaErrorMessage(error))),
         );
       }
       return;
@@ -138,94 +139,27 @@ class _PlantsScreenState extends State<PlantsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDDE4DD),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(
-                plant.name,
-                style: const TextStyle(
-                  fontFamily: 'Serif',
-                  fontSize: 23,
-                  color: _ink,
-                ),
-              ),
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                child: SizedBox(
-                  height: 190,
-                  width: double.infinity,
-                  child: _plantImage(plant),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => _changePlantPhoto(plant),
-                  icon: const Icon(Icons.photo_outlined, size: 18),
-                  label: const Text('Change photo'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                plant.description,
-                style: const TextStyle(color: Color(0xFF68766D), height: 1.4),
-              ),
-              const SizedBox(height: 14),
-              _InfoLine(label: 'Zone', value: plant.zone),
-              _InfoLine(label: 'Planted', value: plant.plantingDate),
-              _InfoLine(label: 'Watering', value: plant.wateringSchedule),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  TextButton.icon(
-                    onPressed: () {
-                      context.read<GardenBloc>().add(
-                        GardenPlantRemoved(plant.id),
-                      );
-                      Navigator.pop(sheetContext);
-                    },
-                    icon: const Icon(Icons.delete_outline),
-                    label: const Text('Delete'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () {
-                      Navigator.pop(sheetContext, 'edit');
-                    },
-                    child: const Text('Edit'),
-                  ),
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: _green),
-                    onPressed: () {
-                      Navigator.pop(sheetContext);
-                      widget.onViewGallery(plant.name);
-                    },
-                    child: const Text('View Gallery'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+      builder: (sheetContext) => _PlantDetailsSheet(
+        initialPlant: plant,
+        onChangePhoto: _changePlantPhoto,
+        onDelete: (currentPlant) {
+          context.read<GardenBloc>().add(GardenPlantRemoved(currentPlant.id));
+          Navigator.pop(sheetContext);
+        },
+        onEdit: () => Navigator.pop(sheetContext, 'edit'),
+        onViewGallery: (name) {
+          Navigator.pop(sheetContext);
+          widget.onViewGallery(name);
+        },
       ),
     );
-    if (action == 'edit' && mounted) await _editPlant(plant);
+    if (action == 'edit' && mounted) {
+      final currentPlant = context.read<GardenBloc>().state.plants.firstWhere(
+        (item) => item.id == plant.id,
+        orElse: () => plant,
+      );
+      await _editPlant(currentPlant);
+    }
   }
 
   @override
@@ -269,6 +203,105 @@ class _PlantsScreenState extends State<PlantsScreen> {
       heroTag: 'add_plant',
       tooltip: 'Add plant',
       onPressed: _addPlant,
+    ),
+  );
+}
+
+class _PlantDetailsSheet extends StatelessWidget {
+  const _PlantDetailsSheet({
+    required this.initialPlant,
+    required this.onChangePhoto,
+    required this.onDelete,
+    required this.onEdit,
+    required this.onViewGallery,
+  });
+
+  final GardenPlant initialPlant;
+  final Future<void> Function(GardenPlant) onChangePhoto;
+  final ValueChanged<GardenPlant> onDelete;
+  final VoidCallback onEdit;
+  final ValueChanged<String> onViewGallery;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: BlocBuilder<GardenBloc, GardenState>(
+      builder: (context, state) {
+        final plant = state.plants.firstWhere(
+          (item) => item.id == initialPlant.id,
+          orElse: () => initialPlant,
+        );
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDDE4DD),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                plant.name,
+                style: const TextStyle(
+                  fontFamily: 'Serif',
+                  fontSize: 23,
+                  color: _ink,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: SizedBox(
+                  height: 190,
+                  width: double.infinity,
+                  child: _plantImage(plant),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => onChangePhoto(plant),
+                  icon: const Icon(Icons.photo_outlined, size: 18),
+                  label: const Text('Change photo'),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                plant.description,
+                style: const TextStyle(color: Color(0xFF68766D), height: 1.4),
+              ),
+              const SizedBox(height: 14),
+              _InfoLine(label: 'Zone', value: plant.zone),
+              _InfoLine(label: 'Planted', value: plant.plantingDate),
+              _InfoLine(label: 'Watering', value: plant.wateringSchedule),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => onDelete(plant),
+                    icon: const Icon(Icons.delete_outline),
+                    label: const Text('Delete'),
+                  ),
+                  OutlinedButton(onPressed: onEdit, child: const Text('Edit')),
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: _green),
+                    onPressed: () => onViewGallery(plant.name),
+                    child: const Text('View Gallery'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     ),
   );
 }
@@ -486,7 +519,7 @@ class _PlantFormSheetState extends State<_PlantFormSheet> {
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not upload photo: $error')),
+          SnackBar(content: Text(mediaErrorMessage(error))),
         );
       }
     } finally {

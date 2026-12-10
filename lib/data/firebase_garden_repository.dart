@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/garden_gallery_entry.dart';
@@ -14,6 +16,10 @@ class FirebaseGardenRepository implements GardenRepository {
 
   final FirebaseFirestore _firestore;
 
+  // The last snapshot seen by this repository lets us send only changed
+  // documents. Firestore can queue those writes while the device is offline.
+  final Map<String, GardenData> _lastKnownData = {};
+
   CollectionReference<Map<String, dynamic>> _collection(
     String userId,
     String name,
@@ -28,9 +34,18 @@ class FirebaseGardenRepository implements GardenRepository {
       _collection(userId, 'galleryEntries').get(),
     ]);
     final hasAnyRecords = snapshots.any((snapshot) => snapshot.docs.isNotEmpty);
-    if (!hasAnyRecords) return null;
+    if (!hasAnyRecords) {
+      final empty = const GardenData(
+        zones: [],
+        plants: [],
+        tasks: [],
+        galleryEntries: [],
+      );
+      _lastKnownData[userId] = empty;
+      return null;
+    }
 
-    return GardenData(
+    final data = GardenData(
       zones: snapshots[0].docs
           .map((doc) => GardenZone.fromJson({...doc.data(), 'id': doc.id}))
           .toList(),
@@ -46,6 +61,8 @@ class FirebaseGardenRepository implements GardenRepository {
           )
           .toList(),
     );
+    _lastKnownData[userId] = data;
+    return data;
   }
 
   @override
@@ -58,26 +75,64 @@ class FirebaseGardenRepository implements GardenRepository {
           .map((item) => item.toJson())
           .toList(),
     };
-    final names = collections.keys.toList();
-    final existing = await Future.wait(
-      names.map((name) => _collection(userId, name).get()),
-    );
+    final previous = _lastKnownData[userId];
+    final previousCollections = previous == null
+        ? <String, List<Map<String, Object?>>>{}
+        : _serialize(previous);
     final batch = _firestore.batch();
 
-    for (var index = 0; index < names.length; index++) {
-      final collection = _collection(userId, names[index]);
-      final records = collections[names[index]]!;
-      final currentIds = records
-          .map((record) => record['id'] as String)
-          .toSet();
-      for (final document in existing[index].docs) {
-        if (!currentIds.contains(document.id)) batch.delete(document.reference);
+    for (final name in collections.keys) {
+      final collection = _collection(userId, name);
+      final records = collections[name]!;
+      final recordsById = {
+        for (final record in records) record['id'] as String: record,
+      };
+      final oldRecordsById = {
+        for (final record in previousCollections[name] ?? <Map<String, Object?>>[])
+          record['id'] as String: record,
+      };
+
+      // Delete only records we previously loaded and that are now absent.
+      // This avoids a network read before a queued offline write.
+      for (final oldId in oldRecordsById.keys) {
+        if (!recordsById.containsKey(oldId)) {
+          batch.delete(collection.doc(oldId));
+        }
       }
       for (final record in records) {
         final id = record['id'] as String;
+        if (_mapsEqual(oldRecordsById[id], record)) continue;
         batch.set(collection.doc(id), Map<String, dynamic>.from(record));
       }
     }
-    await batch.commit();
+    _lastKnownData[userId] = data;
+    try {
+      // Firestore keeps this write in its local queue while offline and sends
+      // it when connectivity returns. Keep the optimistic snapshot so later
+      // edits can be diffed without waiting for the server acknowledgement.
+      await batch.commit();
+    } catch (_) {
+      if (identical(_lastKnownData[userId], data)) {
+        if (previous == null) {
+          _lastKnownData.remove(userId);
+        } else {
+          _lastKnownData[userId] = previous;
+        }
+      }
+      rethrow;
+    }
+  }
+
+  Map<String, List<Map<String, Object?>>> _serialize(GardenData data) => {
+    'zones': data.zones.map((item) => item.toJson()).toList(),
+    'plants': data.plants.map((item) => item.toJson()).toList(),
+    'tasks': data.tasks.map((item) => item.toJson()).toList(),
+    'galleryEntries': data.galleryEntries
+        .map((item) => item.toJson())
+        .toList(),
+  };
+
+  bool _mapsEqual(Map<String, Object?>? first, Map<String, Object?> second) {
+    return first != null && jsonEncode(first) == jsonEncode(second);
   }
 }
