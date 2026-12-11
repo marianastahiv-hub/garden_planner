@@ -40,7 +40,9 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze
+        # Newer Flutter SDKs may report upstream deprecations as infos.
+        # Keep warnings and errors fatal while allowing infos through.
+        run: flutter analyze --no-fatal-infos
 
       - name: Build development APK
         env:
