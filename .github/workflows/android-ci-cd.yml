@@ -2,9 +2,9 @@ name: Android CI/CD
 
 on:
   pull_request:
-    branches: [main]
+    branches: [dev, prod]
   push:
-    branches: [main]
+    branches: [dev, prod]
   workflow_dispatch:
 
 permissions:
@@ -16,8 +16,11 @@ concurrency:
 
 jobs:
   build-and-distribute:
-    name: Analyze, build, and distribute dev APK
+    name: Analyze, build, and distribute branch APK
     runs-on: ubuntu-latest
+    env:
+      FIREBASE_ANDROID_APP_ID_DEV: ${{ vars.FIREBASE_ANDROID_APP_ID_DEV }}
+      FIREBASE_ANDROID_APP_ID_PROD: ${{ vars.FIREBASE_ANDROID_APP_ID_PROD }}
 
     steps:
       - name: Check out source
@@ -44,27 +47,51 @@ jobs:
         # Keep warnings and errors fatal while allowing infos through.
         run: flutter analyze --no-fatal-infos
 
-      - name: Build development APK
+      - name: Select flavor and Firebase app
+        shell: bash
+        run: |
+          target_branch="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            target_branch="$GITHUB_BASE_REF"
+          fi
+
+          case "$target_branch" in
+            dev)
+              echo "FLAVOR=dev" >> "$GITHUB_ENV"
+              echo "BUILD_MODE=debug" >> "$GITHUB_ENV"
+              echo "FIREBASE_ANDROID_APP_ID=$FIREBASE_ANDROID_APP_ID_DEV" >> "$GITHUB_ENV"
+              ;;
+            prod)
+              echo "FLAVOR=prod" >> "$GITHUB_ENV"
+              echo "BUILD_MODE=release" >> "$GITHUB_ENV"
+              echo "FIREBASE_ANDROID_APP_ID=$FIREBASE_ANDROID_APP_ID_PROD" >> "$GITHUB_ENV"
+              ;;
+            *)
+              echo "Run or target this workflow from the dev or prod branch." >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Build APK for selected environment
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          flutter build apk --debug --flavor dev \
+          flutter build apk --$BUILD_MODE --flavor "$FLAVOR" \
             "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
             "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Distribute to Firebase App Distribution
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && (github.ref_name == 'dev' || github.ref_name == 'prod')
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
-          FIREBASE_ANDROID_APP_ID: ${{ vars.FIREBASE_ANDROID_APP_ID }}
           FIREBASE_TESTERS: ${{ vars.FIREBASE_TESTERS }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         shell: bash
         run: |
           : "${FIREBASE_SERVICE_ACCOUNT_JSON:?Add FIREBASE_SERVICE_ACCOUNT_JSON as a GitHub Actions secret}"
-          : "${FIREBASE_ANDROID_APP_ID:?Add FIREBASE_ANDROID_APP_ID as a GitHub Actions variable}"
+          : "${FIREBASE_ANDROID_APP_ID:?The selected branch must have a Firebase Android App ID}"
           : "${FIREBASE_TESTERS:?Add comma-separated tester emails as FIREBASE_TESTERS}"
           : "${SUPABASE_URL:?Add SUPABASE_URL as a GitHub Actions variable}"
           : "${SUPABASE_PUBLISHABLE_KEY:?Add SUPABASE_PUBLISHABLE_KEY as a GitHub Actions variable}"
@@ -76,7 +103,7 @@ jobs:
 
           npm install --global firebase-tools
           firebase appdistribution:distribute \
-            build/app/outputs/flutter-apk/app-dev-debug.apk \
+            "build/app/outputs/flutter-apk/app-${FLAVOR}-${BUILD_MODE}.apk" \
             --app "$FIREBASE_ANDROID_APP_ID" \
             --testers "$FIREBASE_TESTERS" \
-            --release-notes "Development build from commit $GITHUB_SHA"
+            --release-notes "$FLAVOR build from commit $GITHUB_SHA"
