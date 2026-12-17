@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show appFlavor;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     hide AuthState, AuthUser;
@@ -42,9 +43,14 @@ Future<void> main() async {
   // Точка входу: створюємо кореневий віджет застосунку.
   WidgetsFlutterBinding.ensureInitialized();
   if (useFirebaseServices) {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      // Android loads flavor-specific Firebase options from google-services.json.
+      await Firebase.initializeApp();
+    } else {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
   }
   if (SupabaseConfig.isConfigured) {
     await Supabase.initialize(
@@ -144,7 +150,14 @@ class GardenPlannerApp extends StatelessWidget {
           elevation: 0,
         ),
       ),
-      home: const MainNavigationWrapper(),
+      home: appFlavor == 'dev'
+          ? Banner(
+              message: 'DEV',
+              location: BannerLocation.topEnd,
+              color: const Color(0xFFE89A6C),
+              child: const MainNavigationWrapper(),
+            )
+          : const MainNavigationWrapper(),
     );
   }
 }
